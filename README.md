@@ -2,6 +2,8 @@
 
 # Pyramid PT
 
+[![Build and test](https://github.com/joe-iervolino/PyramidPT/actions/workflows/ci.yml/badge.svg)](https://github.com/joe-iervolino/PyramidPT/actions/workflows/ci.yml)
+
 A simple pyramid workout timer and tracker for iPhone that saves to Apple Health and works on the lock screen and in the Dynamic Island.
 
 <!-- Screenshots coming soon -->
@@ -17,7 +19,7 @@ A simple pyramid workout timer and tracker for iPhone that saves to Apple Health
 ## Requirements
 
 - iPhone with iOS 26 or later
-- Xcode 27.2 (what it was built with; Xcode 26 or later should work, but is untested)
+- Xcode 26.6 or later
 - An Apple Developer account to run it on a device (Apple Health needs one)
 
 ## Build it yourself
