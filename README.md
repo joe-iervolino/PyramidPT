@@ -45,7 +45,7 @@ Nothing leaves your phone. There's no network code, analytics or account. Workou
 
 ## About
 
-A personal project, shared as-is. I may not respond to issues or feature requests.
+A personal project, shared as-is. I may or may not respond to issues or feature requests as time allows.
 
 ## License
 
