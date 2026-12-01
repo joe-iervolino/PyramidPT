@@ -1,0 +1,14 @@
+// Signing settings shared by every target.
+//
+// To build on your own device, create Config/Signing.local.xcconfig (it's
+// git-ignored) with your own values, for example:
+//
+//     DEVELOPMENT_TEAM = ABCDE12345
+//     BUNDLE_ID_PREFIX = com.yourname
+//
+// Your team ID is in Xcode → Settings → Accounts, or developer.apple.com → Membership.
+
+DEVELOPMENT_TEAM =
+BUNDLE_ID_PREFIX = com.example
+
+#include? "Signing.local.xcconfig"
