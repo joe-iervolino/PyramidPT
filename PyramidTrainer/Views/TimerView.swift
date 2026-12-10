@@ -131,13 +131,14 @@ struct ScoreboardCard: View {
         case .done:
             return "total reps — save it below"
         case .rest:
-            return s.next.map { "next: \(Format.reps($0.reps))" } ?? "last rest"
+            return s.next.map { "next: \(s.settings.describe(level: $0.level) ?? Format.reps($0.reps))" } ?? "last rest"
         case .work:
             guard let step = s.current else { return "" }
             let word = step.reps == 1 ? "rep" : "reps"
             let after = step.rest == 0 ? "last step"
                 : step.rest >= 60 ? "\(Format.clock(Double(step.rest))) rest after"
                 : "\(step.rest)s rest after"
+            if let detail = s.settings.describe(level: step.level) { return "\(detail) · \(after)" }
             return "\(word) — tap when done · \(after)"
         }
     }

@@ -8,6 +8,7 @@ struct SavedWorkoutsView: View {
     @State private var armed: PersistentIdentifier?
     @State private var disarmTask: Task<Void, Never>?
     @State private var errorText: String?
+    @State private var sharing: SharedFile?
 
     var body: some View {
         NavigationStack {
@@ -30,6 +31,9 @@ struct SavedWorkoutsView: View {
                     }
                     HealthSetting()
                         .padding(.top, 12)
+                    Text("To add a workout to Garmin Connect, tap Garmin on it. Pyramid PT saves it as a file and opens Garmin's import page.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.mute)
                     Text(Persistence.isTemporary
                          ? "Saved workouts couldn't be opened, so workouts saved now will be lost when the app closes."
                          : "Saved on this iPhone only.")
@@ -41,6 +45,9 @@ struct SavedWorkoutsView: View {
             }
             .background(Theme.bg)
             .navigationTitle("Saved workouts")
+            .sheet(item: $sharing) { file in
+                GarminImportSheet(fileURL: file.url)
+            }
             .sheet(item: $editing) { record in
                 EditWorkoutView(record: record)
             }
@@ -61,6 +68,12 @@ struct SavedWorkoutsView: View {
             Text(w.name)
                 .font(Theme.heading(22))
                 .foregroundStyle(Theme.ink)
+            let named = w.exercises.filter { $0.exercise != .none }
+            if !named.isEmpty {
+                Text(named.map(\.exercise.label).joined(separator: " + "))
+                    .font(.headline)
+                    .foregroundStyle(Theme.red)
+            }
             Text(w.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().year().hour().minute())
                 .font(.subheadline)
                 .foregroundStyle(Theme.mute)
@@ -73,6 +86,11 @@ struct SavedWorkoutsView: View {
             Text(w.plan.map(String.init).joined(separator: " · ") + " · \(w.restPerStep)s rest per step")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mute)
+            if w.exercises.count > 1 {
+                Text(w.repsByExercise.map { $0.exercise.count($0.reps) }.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.mute)
+            }
             if !w.note.isEmpty {
                 Text(w.note)
                     .foregroundStyle(Theme.ink)
@@ -84,6 +102,13 @@ struct SavedWorkoutsView: View {
                     editing = w
                 }
                 .buttonStyle(CardButtonStyle())
+                Button {
+                    shareToGarmin(w)
+                } label: {
+                    Label("Garmin", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(CardButtonStyle())
+                .accessibilityLabel("Export to Garmin")
                 Button(isArmed ? "Tap again to delete" : "Delete") {
                     delete(w)
                 }
@@ -103,6 +128,16 @@ struct SavedWorkoutsView: View {
             if !label.isEmpty { Text(label).foregroundStyle(Theme.mute) }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Saves the workout as a Garmin .FIT file and shows how to import it.
+    private func shareToGarmin(_ w: WorkoutRecord) {
+        do {
+            sharing = SharedFile(url: try GarminExport.writeFile(for: w))
+            errorText = nil
+        } catch {
+            errorText = "Could not create the Garmin file. Try again."
+        }
     }
 
     /// First tap arms the button for 3 seconds; a second tap deletes. No pop-up.
@@ -153,6 +188,7 @@ struct EditWorkoutView: View {
     @State private var date = Date()
     @State private var reps = ""
     @State private var note = ""
+    @State private var exercises: [ExerciseEntry] = []
     @State private var errorText: String?
 
     var body: some View {
@@ -161,6 +197,11 @@ struct EditWorkoutView: View {
                 Section {
                     TextField("Name", text: $name)
                     DatePicker("Date and time", selection: $date)
+                    ForEach(exercises.indices, id: \.self) { i in
+                        Picker(exercises.count > 1 ? "Exercise \(i + 1)" : "Exercise", selection: $exercises[i].exercise) {
+                            ForEach(Exercise.allCases) { Text($0.label).tag($0) }
+                        }
+                    }
                     LabeledContent("Total reps") {
                         TextField("Total reps", text: $reps)
                             .keyboardType(.numberPad)
@@ -190,6 +231,7 @@ struct EditWorkoutView: View {
                 date = record.date
                 reps = "\(record.reps)"
                 note = record.note
+                exercises = record.exercises
             }
         }
     }
@@ -200,6 +242,7 @@ struct EditWorkoutView: View {
         record.date = date
         if let r = Int(reps.trimmingCharacters(in: .whitespaces)) { record.reps = max(0, r) }
         record.note = String(note.prefix(1000))
+        if exercises != record.exercises { record.exercises = exercises }
         do {
             try context.save()
             dismiss()
@@ -230,4 +273,9 @@ struct HealthSetting: View {
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
     }
+}
+
+private struct SharedFile: Identifiable {
+    let id = UUID()
+    let url: URL
 }

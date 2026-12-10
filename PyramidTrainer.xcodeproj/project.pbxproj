@@ -365,6 +365,7 @@
 				INFOPLIST_FILE = "Config/PyramidTrainer-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Pyramid PT";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Pyramid PT does not read your Health data. It only saves your workouts.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Pyramid PT runs each pyramid as a workout so the timer and countdown keep going while your phone is locked, and saves finished pyramids to Apple Health.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -401,6 +402,7 @@
 				INFOPLIST_FILE = "Config/PyramidTrainer-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Pyramid PT";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Pyramid PT does not read your Health data. It only saves your workouts.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Pyramid PT runs each pyramid as a workout so the timer and countdown keep going while your phone is locked, and saves finished pyramids to Apple Health.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;

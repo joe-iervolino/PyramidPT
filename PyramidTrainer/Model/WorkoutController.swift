@@ -67,11 +67,17 @@ final class WorkoutController {
         stateChanged()
     }
 
-    /// Changing any setting resets the pyramid.
+    /// Changing a setting resets the pyramid, except renaming exercises, which
+    /// doesn't change the steps, reps or rest.
     func update(settings new: PyramidSettings) {
         let clamped = new.clamped()
         guard clamped != state.settings else { return }
         Store.save(clamped, .settings)
+        if clamped.sameWorkout(as: state.settings) {
+            state.settings = clamped
+            stateChanged()
+            return
+        }
         audio.disarm()
         health.discard()
         state = WorkoutState(settings: clamped)

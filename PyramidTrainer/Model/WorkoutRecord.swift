@@ -12,6 +12,7 @@ final class WorkoutRecord {
     var name: String = ""
     var mode: String = Progression.both.rawValue
     var steps: Int = 0
+    /// Reps a step level adds, all exercises together.
     var repsPerStep: Int = 1
     /// Stored under its original name so workouts saved by earlier versions keep loading.
     @Attribute(originalName: "restPerSet") var restPerStep: Int = 10
@@ -21,6 +22,38 @@ final class WorkoutRecord {
     var reps: Int = 0
     var durationSec: Int = 0
     var note: String = ""
+    /// The exercises each step was made of (JSON of `[ExerciseEntry]`). Nil for
+    /// workouts saved before exercises existed.
+    var exercisesData: Data?
+    /// The steps as they happened (JSON of `[LoggedStep]`), for exporting set times.
+    /// Nil for workouts saved by earlier versions.
+    var stepLogData: Data?
+    /// The save time before any edit, so edits to `date` can move the step times too.
+    var originalDate: Date?
+
+    /// What each step was made of. Older workouts: one unnamed exercise.
+    var exercises: [ExerciseEntry] {
+        get {
+            if let exercisesData, let list = try? JSONDecoder().decode([ExerciseEntry].self, from: exercisesData),
+               !list.isEmpty { return list }
+            return [ExerciseEntry(repsPerStep: repsPerStep)]
+        }
+        set { exercisesData = try? JSONEncoder().encode(newValue) }
+    }
+
+    /// Total reps of each exercise over the steps done, e.g. [(pull-ups, 16), (burpees, 16)].
+    var repsByExercise: [(exercise: Exercise, reps: Int)] {
+        let list = exercises
+        let levels = plan.prefix(stepsDone).map { $0 / max(1, repsPerStep) }
+        let total = levels.reduce(0, +)
+        return list.map { ($0.exercise, total * $0.repsPerStep) }
+    }
+
+    /// The steps as they happened. Empty for workouts saved by earlier versions.
+    var stepLog: [LoggedStep] {
+        guard let stepLogData else { return [] }
+        return (try? JSONDecoder().decode([LoggedStep].self, from: stepLogData)) ?? []
+    }
 
     init(recordID: String, date: Date, name: String, mode: String, steps: Int, repsPerStep: Int,
          restPerStep: Int, plan: [Int], stepsDone: Int, stepsTotal: Int, reps: Int,
@@ -56,6 +89,9 @@ final class WorkoutRecord {
             reps: state.totalReps,
             durationSec: state.durationSeconds(at: savedAt)
         )
+        stepLogData = try? JSONEncoder().encode(state.log)
+        originalDate = savedAt
+        exercises = s.exercises
     }
 }
 

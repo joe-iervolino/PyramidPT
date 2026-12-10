@@ -218,4 +218,50 @@ struct FormatTests {
         #expect(Format.reps(1) == "1 rep")
         #expect(Format.reps(3) == "3 reps")
     }
+
+    @Test func supersetRepsAddUpAndRestIsUnchanged() {
+        let s = PyramidSettings(restPerStep: 10, steps: 3, exercises: [
+            ExerciseEntry(exercise: .pullUps, repsPerStep: 1),
+            ExerciseEntry(exercise: .burpees, repsPerStep: 1),
+        ], progression: .both)
+        #expect(PyramidPlan.steps(for: s).map(\.reps) == [2, 4, 6, 4, 2])
+        #expect(PyramidPlan.steps(for: s).map(\.rest) == [10, 20, 30, 20, 0])
+        #expect(s.describe(level: 2) == "2 pull-ups + 2 burpees")
+        #expect(s.describe(level: 1) == "1 pull-up + 1 burpee")
+    }
+
+    @Test func describeIsNilWithoutExercises() {
+        #expect(PyramidSettings().describe(level: 2) == nil)
+        let one = PyramidSettings(restPerStep: 10, steps: 3,
+                                  exercises: [ExerciseEntry(exercise: .dips, repsPerStep: 2)], progression: .up)
+        #expect(one.describe(level: 3) == "6 dips")
+    }
+
+    @Test func renamingAnExerciseIsTheSameWorkout() {
+        var a = PyramidSettings()
+        var b = a
+        b.exercises[0].exercise = .squats
+        #expect(a.sameWorkout(as: b))
+        a.exercises[0].repsPerStep = 2
+        #expect(!a.sameWorkout(as: b))
+        b.exercises.append(ExerciseEntry())
+        #expect(!PyramidSettings().sameWorkout(as: b))
+    }
+
+    @Test func exerciseListIsClamped() {
+        let many = Array(repeating: ExerciseEntry(exercise: .pushUps, repsPerStep: 99), count: 6)
+        let s = PyramidSettings(restPerStep: 10, steps: 3, exercises: many, progression: .up).clamped()
+        #expect(s.exercises.count == PyramidSettings.maxExercises)
+        #expect(s.exercises.allSatisfy { $0.repsPerStep == PyramidSettings.repsRange.upperBound })
+        #expect(PyramidSettings(restPerStep: 10, steps: 3, exercises: [], progression: .up).clamped().exercises.count == 1)
+    }
+
+    @Test func supersetSettingsRoundTrip() throws {
+        let s = PyramidSettings(restPerStep: 15, steps: 4, exercises: [
+            ExerciseEntry(exercise: .chinUps, repsPerStep: 1),
+            ExerciseEntry(exercise: .lunges, repsPerStep: 3),
+        ], progression: .down)
+        let back = try JSONDecoder().decode(PyramidSettings.self, from: JSONEncoder().encode(s))
+        #expect(back == s)
+    }
 }

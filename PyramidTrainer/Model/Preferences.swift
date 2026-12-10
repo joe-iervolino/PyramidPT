@@ -3,6 +3,15 @@ import Foundation
 struct Preferences: Codable, Equatable {
     var soundOn = true
     var saveToHealth = true
+
+    init() {}
+
+    /// Missing keys keep their defaults, so preferences saved by earlier versions keep loading.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        soundOn = try c.decodeIfPresent(Bool.self, forKey: .soundOn) ?? true
+        saveToHealth = try c.decodeIfPresent(Bool.self, forKey: .saveToHealth) ?? true
+    }
 }
 
 /// Small JSON-in-UserDefaults store for settings and the in-progress workout.

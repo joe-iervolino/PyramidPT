@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum SetupField: Hashable { case rest, steps, reps }
+enum SetupField: Hashable { case rest, steps, reps(Int) }
 
 struct SetupSection: View {
     @Environment(WorkoutController.self) private var controller
@@ -17,11 +17,7 @@ struct SetupSection: View {
                 NumberField(title: "Number of steps", value: s.steps, range: PyramidSettings.stepsRange,
                             field: .steps, focus: $focus) { v in change { $0.steps = v } }
             }
-            HStack(alignment: .top, spacing: 12) {
-                NumberField(title: "Reps per step", value: s.repsPerStep, range: PyramidSettings.repsRange,
-                            field: .reps, focus: $focus) { v in change { $0.repsPerStep = v } }
-                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-            }
+            ExerciseList(settings: s, focus: $focus, change: change)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Progression").font(.subheadline).foregroundStyle(Theme.mute)
@@ -62,7 +58,7 @@ struct SetupSection: View {
         edit(&new)
         new = new.clamped()
         guard new != controller.settings else { return }
-        if controller.state.hasStarted {
+        if controller.state.hasStarted && !new.sameWorkout(as: controller.settings) {
             pending = new
         } else {
             controller.update(settings: new)
@@ -112,13 +108,16 @@ struct NumberField: View {
     let range: ClosedRange<Int>
     let field: SetupField
     var focus: FocusState<SetupField?>.Binding
+    var showsTitle = true
     let onChange: (Int) -> Void
 
     @State private var text = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline).foregroundStyle(Theme.mute)
+            if showsTitle {
+                Text(title).font(.subheadline).foregroundStyle(Theme.mute)
+            }
             HStack(spacing: 6) {
                 TextField(title, text: $text)
                     .keyboardType(.numberPad)
@@ -156,5 +155,91 @@ struct NumberField: View {
         // Show the current value. If the change went through, `value` updates and
         // the box follows; if it's waiting on the reset question, it keeps the old one.
         text = "\(value)"
+    }
+}
+
+/// What each step is made of: one row per exercise with its reps per step.
+/// Renaming an exercise never resets the pyramid; changing reps asks first.
+struct ExerciseList: View {
+    let settings: PyramidSettings
+    var focus: FocusState<SetupField?>.Binding
+    let change: ((inout PyramidSettings) -> Void) -> Void
+
+    private let repsWidth: CGFloat = 150
+
+    var body: some View {
+        let list = settings.exercises
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text(list.count > 1 ? "Exercises" : "Exercise").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Reps per step").frame(width: repsWidth, alignment: .leading)
+                if list.count > 1 { Color.clear.frame(width: 24, height: 1) }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Theme.mute)
+            .padding(.bottom, -4)
+
+            ForEach(Array(list.enumerated()), id: \.offset) { i, entry in
+                HStack(spacing: 10) {
+                    exerciseMenu(i, entry.exercise)
+                    NumberField(title: "Reps per step", value: entry.repsPerStep, range: PyramidSettings.repsRange,
+                                field: .reps(i), focus: focus, showsTitle: false) { v in
+                        change { $0.exercises[i].repsPerStep = v }
+                    }
+                    .frame(width: repsWidth)
+                    if list.count > 1 {
+                        Button {
+                            change { $0.exercises.remove(at: i) }
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(Theme.mute)
+                        }
+                        .frame(width: 24)
+                        .accessibilityLabel("Remove \(entry.exercise == .none ? "exercise \(i + 1)" : entry.exercise.label)")
+                    }
+                }
+            }
+
+            if list.count < PyramidSettings.maxExercises {
+                Button {
+                    change { $0.exercises.append(ExerciseEntry()) }
+                } label: {
+                    Label("Add exercise", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.red)
+                }
+                .padding(.top, 2)
+            }
+        }
+    }
+
+    private func exerciseMenu(_ i: Int, _ current: Exercise) -> some View {
+        Menu {
+            Picker("Exercise", selection: Binding(
+                get: { current },
+                set: { e in change { $0.exercises[i].exercise = e } }
+            )) {
+                ForEach(Exercise.allCases) { Text($0.label).tag($0) }
+            }
+        } label: {
+            HStack {
+                Text(current.label)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(current == .none ? Theme.mute : Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.mute)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 46)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("Exercise \(i + 1), \(current.label)")
     }
 }

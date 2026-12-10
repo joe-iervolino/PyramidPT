@@ -32,28 +32,89 @@ struct PyramidSettings: Codable, Equatable, Sendable {
     static let restRange = 1...600
     static let stepsRange = 1...20
     static let repsRange = 1...50
+    /// Most exercises in one step (a superset).
+    static let maxExercises = 4
 
     /// Base rest unit in seconds. Rest after a step = step level × this.
     var restPerStep: Int = 10
     /// Height of the pyramid.
     var steps: Int = 3
-    /// Reps a step level adds. Reps for a step = level × this. Does not affect rest.
-    var repsPerStep: Int = 1
+    /// What each step is made of, in order. Each exercise's reps for a step =
+    /// level × its reps per step. Reps don't affect rest.
+    var exercises: [ExerciseEntry] = [ExerciseEntry()]
     var progression: Progression = .both
 
-    /// `restPerStep` is still stored under its original name, "restPerSet",
-    /// so settings and in-progress workouts saved by earlier versions keep loading.
+    init(restPerStep: Int = 10, steps: Int = 3, repsPerStep: Int = 1, progression: Progression = .both) {
+        self.init(restPerStep: restPerStep, steps: steps,
+                  exercises: [ExerciseEntry(repsPerStep: repsPerStep)], progression: progression)
+    }
+
+    init(restPerStep: Int, steps: Int, exercises: [ExerciseEntry], progression: Progression) {
+        self.restPerStep = restPerStep
+        self.steps = steps
+        self.exercises = exercises
+        self.progression = progression
+    }
+
+    /// Reps a step level adds, all exercises together.
+    var repsPerStep: Int { exercises.reduce(0) { $0 + $1.repsPerStep } }
+
+    /// `restPerStep` is still stored under its original name, "restPerSet", and
+    /// settings from before exercises existed only have "repsPerStep".
     private enum CodingKeys: String, CodingKey {
         case restPerStep = "restPerSet"
-        case steps, repsPerStep, progression
+        case steps, repsPerStep, progression, exercises
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        restPerStep = try c.decode(Int.self, forKey: .restPerStep)
+        steps = try c.decode(Int.self, forKey: .steps)
+        progression = try c.decode(Progression.self, forKey: .progression)
+        if let list = try c.decodeIfPresent([ExerciseEntry].self, forKey: .exercises) {
+            exercises = list
+        } else {
+            exercises = [ExerciseEntry(repsPerStep: try c.decodeIfPresent(Int.self, forKey: .repsPerStep) ?? 1)]
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(restPerStep, forKey: .restPerStep)
+        try c.encode(steps, forKey: .steps)
+        try c.encode(progression, forKey: .progression)
+        try c.encode(exercises, forKey: .exercises)
+        try c.encode(repsPerStep, forKey: .repsPerStep)
     }
 
     func clamped() -> PyramidSettings {
         var s = self
         s.restPerStep = min(max(restPerStep, Self.restRange.lowerBound), Self.restRange.upperBound)
         s.steps = min(max(steps, Self.stepsRange.lowerBound), Self.stepsRange.upperBound)
-        s.repsPerStep = min(max(repsPerStep, Self.repsRange.lowerBound), Self.repsRange.upperBound)
+        s.exercises = Array(exercises.prefix(Self.maxExercises)).map {
+            ExerciseEntry(exercise: $0.exercise,
+                          repsPerStep: min(max($0.repsPerStep, Self.repsRange.lowerBound), Self.repsRange.upperBound))
+        }
+        if s.exercises.isEmpty { s.exercises = [ExerciseEntry()] }
         return s
+    }
+
+    /// True if the only difference is which exercises are named: same steps, reps
+    /// and rest, so a pyramid in progress can carry on.
+    func sameWorkout(as other: PyramidSettings) -> Bool {
+        restPerStep == other.restPerStep && steps == other.steps && progression == other.progression
+            && exercises.map(\.repsPerStep) == other.exercises.map(\.repsPerStep)
+    }
+
+    /// Each exercise's reps for a step at `level`.
+    func breakdown(level: Int) -> [(exercise: Exercise, reps: Int)] {
+        exercises.map { ($0.exercise, level * $0.repsPerStep) }
+    }
+
+    /// "2 pull-ups + 4 burpees", "3 push-ups". Nil when no exercise is named.
+    func describe(level: Int) -> String? {
+        guard exercises.count > 1 || exercises.first?.exercise != Exercise.none else { return nil }
+        return breakdown(level: level).map { $0.exercise.count($0.reps) }.joined(separator: " + ")
     }
 
     var planName: String { "\(progression.shortName) pyramid · \(steps) \(steps == 1 ? "step" : "steps")" }
@@ -121,7 +182,11 @@ extension PyramidPlan {
 struct LoggedStep: Codable, Equatable, Sendable, Identifiable {
     var number: Int
     var reps: Int
+    /// When Complete step was tapped.
     var at: Date
+    /// When the rest after this step ended (ran out or was skipped). Nil while
+    /// resting, after the last step, and in workouts saved by earlier versions.
+    var restEndedAt: Date?
     var id: Int { number }
 }
 
@@ -207,6 +272,9 @@ struct WorkoutState: Codable, Equatable, Sendable {
     }
 
     private mutating func moveToNextStep(at date: Date) {
+        if isResting, !log.isEmpty {
+            log[log.count - 1].restEndedAt = date
+        }
         index += 1
         if index >= plan.count {
             index = plan.count
