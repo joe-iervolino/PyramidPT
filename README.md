@@ -4,7 +4,7 @@
 
 [![Build and test](https://github.com/joe-iervolino/PyramidPT/actions/workflows/ci.yml/badge.svg)](https://github.com/joe-iervolino/PyramidPT/actions/workflows/ci.yml)
 
-A simple pyramid workout timer and tracker for iPhone that saves to Apple Health and works on the lock screen and in the Dynamic Island.
+A simple pyramid workout timer and tracker for iPhone that saves to Apple Health and works on the lock screen and in the Dynamic Island. Now features workout export for use with Garmin connect. 
 
 <!-- Screenshots coming soon -->
 
