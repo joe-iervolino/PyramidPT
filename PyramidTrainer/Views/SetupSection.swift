@@ -14,24 +14,25 @@ struct SetupSection: View {
             HStack(alignment: .top, spacing: 12) {
                 NumberField(title: "Rest per step (seconds)", value: s.restPerStep, range: PyramidSettings.restRange,
                             field: .rest, focus: $focus) { v in change { $0.restPerStep = v } }
-                NumberField(title: "Number of steps", value: s.steps, range: PyramidSettings.stepsRange,
+                NumberField(title: "Step peak", value: s.steps, range: PyramidSettings.stepsRange,
                             field: .steps, focus: $focus) { v in change { $0.steps = v } }
             }
             ExerciseList(settings: s, focus: $focus, change: change)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Progression").font(.subheadline).foregroundStyle(Theme.mute)
-                Picker("Progression", selection: Binding(
-                    get: { controller.settings.progression },
-                    set: { p in change { $0.progression = p } }
-                )) {
-                    ForEach(Progression.allCases) { Text($0.label).tag($0) }
+                Menu {
+                    Picker("Progression", selection: Binding(
+                        get: { controller.settings.progression },
+                        set: { p in change { $0.progression = p } }
+                    )) {
+                        ForEach(Progression.allCases) { Text($0.label).tag($0) }
+                    }
+                } label: {
+                    MenuBox(text: s.progression.label)
                 }
-                .pickerStyle(.segmented)
+                .accessibilityLabel("Progression, \(s.progression.label)")
             }
-
-            PlanTotals(settings: s)
-                .padding(.top, 8)
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -223,23 +224,33 @@ struct ExerciseList: View {
                 ForEach(Exercise.allCases) { Text($0.label).tag($0) }
             }
         } label: {
-            HStack {
-                Text(current.label)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(current == .none ? Theme.mute : Theme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.mute)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 46)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
+            MenuBox(text: current.label, dimmed: current == .none)
         }
         .frame(maxWidth: .infinity)
         .accessibilityLabel("Exercise \(i + 1), \(current.label)")
+    }
+}
+
+/// The boxed look of a dropdown: the current choice and an up-down chevron.
+struct MenuBox: View {
+    let text: String
+    var dimmed = false
+
+    var body: some View {
+        HStack {
+            Text(text)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(dimmed ? Theme.mute : Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.mute)
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 46)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
     }
 }

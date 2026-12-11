@@ -3,11 +3,15 @@ import SwiftUI
 import UIKit
 
 struct TimerView: View {
+    @Environment(WorkoutController.self) private var controller
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ScoreboardCard()
+                    PlanTotals(settings: controller.settings)
+                        .padding(.top, 12)
                     SectionTitle("Setup")
                     SetupSection()
                     SectionTitle("This session")
@@ -19,6 +23,22 @@ struct TimerView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.bg)
             .navigationTitle("Pyramid rest timer")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    let on = controller.preferences.soundOn
+                    Button {
+                        var p = controller.preferences
+                        p.soundOn.toggle()
+                        controller.update(preferences: p)
+                    } label: {
+                        Image(systemName: on ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .foregroundStyle(on ? Theme.ink : Theme.mute)
+                    }
+                    .accessibilityLabel("Sound")
+                    .accessibilityValue(on ? "On" : "Off")
+                }
+            }
         }
         // Keep the screen on while the timer is in front.
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
@@ -86,20 +106,15 @@ struct ScoreboardCard: View {
                     .disabled(!state.hasStarted)
                 Button("Reset pyramid") { controller.reset() }
                     .buttonStyle(CardButtonStyle())
-                Button(controller.preferences.soundOn ? "Sound on" : "Sound off") {
-                    var p = controller.preferences
-                    p.soundOn.toggle()
-                    controller.update(preferences: p)
-                }
-                .buttonStyle(CardButtonStyle())
-                .accessibilityValue(controller.preferences.soundOn ? "On" : "Off")
             }
             .padding(.top, 22)
 
-            Text(controller.toast ?? " ")
-                .font(.footnote)
-                .foregroundStyle(Theme.blue)
-                .padding(.top, 8)
+            if let toast = controller.toast {
+                Text(toast)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.blue)
+                    .padding(.top, 10)
+            }
         }
         .padding(18)
         .frame(maxWidth: .infinity)

@@ -18,7 +18,7 @@ enum Progression: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Used in workout names, e.g. "Up & down pyramid · 5 steps".
+    /// Used in workout names, e.g. "Up & down pyramid · peak 5".
     var shortName: String {
         switch self {
         case .up: "Up"
@@ -117,7 +117,7 @@ struct PyramidSettings: Codable, Equatable, Sendable {
         return breakdown(level: level).map { $0.exercise.count($0.reps) }.joined(separator: " + ")
     }
 
-    var planName: String { "\(progression.shortName) pyramid · \(steps) \(steps == 1 ? "step" : "steps")" }
+    var planName: String { "\(progression.shortName) pyramid · peak \(steps)" }
 }
 
 struct PyramidStep: Equatable, Sendable {

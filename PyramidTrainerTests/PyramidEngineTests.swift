@@ -76,9 +76,9 @@ struct PyramidPlanTests {
     }
 
     @Test func planName() {
-        #expect(settings(steps: 5).planName == "Up & down pyramid · 5 steps")
-        #expect(settings(steps: 4, .up).planName == "Up pyramid · 4 steps")
-        #expect(settings(steps: 1, .down).planName == "Down pyramid · 1 step")
+        #expect(settings(steps: 5).planName == "Up & down pyramid · peak 5")
+        #expect(settings(steps: 4, .up).planName == "Up pyramid · peak 4")
+        #expect(settings(steps: 1, .down).planName == "Down pyramid · peak 1")
     }
 }
 

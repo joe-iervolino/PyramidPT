@@ -31,14 +31,11 @@ struct SavedWorkoutsView: View {
                     }
                     HealthSetting()
                         .padding(.top, 12)
-                    Text("To add a workout to Garmin Connect, tap Garmin on it. Pyramid PT saves it as a file and opens Garmin's import page.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.mute)
-                    Text(Persistence.isTemporary
-                         ? "Saved workouts couldn't be opened, so workouts saved now will be lost when the app closes."
-                         : "Saved on this iPhone only.")
-                        .font(.footnote)
-                        .foregroundStyle(Persistence.isTemporary ? Theme.red : Theme.mute)
+                    if Persistence.isTemporary {
+                        Text("Saved workouts couldn't be opened, so workouts saved now will be lost when the app closes.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.red)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 40)
@@ -83,9 +80,6 @@ struct SavedWorkoutsView: View {
                 stat(Format.duration(w.durationSec), "")
             }
             .padding(.vertical, 6)
-            Text(w.plan.map(String.init).joined(separator: " · ") + " · \(w.restPerStep)s rest per step")
-                .font(.subheadline)
-                .foregroundStyle(Theme.mute)
             if w.exercises.count > 1 {
                 Text(w.repsByExercise.map { $0.exercise.count($0.reps) }.joined(separator: " · "))
                     .font(.subheadline)
@@ -256,22 +250,32 @@ struct EditWorkoutView: View {
 /// Whether finished pyramids are also saved to the Health app.
 struct HealthSetting: View {
     @Environment(WorkoutController.self) private var controller
+    @State private var confirmOff = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Toggle("Save workouts to Apple Health", isOn: Binding(
-                get: { controller.preferences.saveToHealth },
-                set: { var p = controller.preferences; p.saveToHealth = $0; controller.update(preferences: p) }
-            ))
-            .tint(Theme.red)
-            .foregroundStyle(Theme.ink)
-            Text("To keep the timer running while your phone is locked, each pyramid runs as an Apple Health workout, so allow Pyramid PT in Health when asked. Turning this off keeps workouts out of the Health app.")
-                .font(.footnote)
-                .foregroundStyle(Theme.mute)
+        Toggle("Save workouts to Apple Health", isOn: Binding(
+            get: { controller.preferences.saveToHealth },
+            set: { on in
+                if on { set(true) } else { confirmOff = true }  // turning off asks first
+            }
+        ))
+        .tint(Theme.red)
+        .foregroundStyle(Theme.ink)
+        .alert("Stop saving to Apple Health?", isPresented: $confirmOff) {
+            Button("Turn off", role: .destructive) { set(false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("New workouts won't appear in the Health app. The timer still runs while your phone is locked.")
         }
         .padding(14)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
+    }
+
+    private func set(_ on: Bool) {
+        var p = controller.preferences
+        p.saveToHealth = on
+        controller.update(preferences: p)
     }
 }
 
