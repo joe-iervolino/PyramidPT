@@ -1,47 +1,74 @@
 import SwiftData
 import SwiftUI
 
+/// The History tab: every saved workout, grouped by day.
 struct SavedWorkoutsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \WorkoutRecord.date, order: .reverse) private var records: [WorkoutRecord]
     @State private var editing: WorkoutRecord?
-    @State private var armed: PersistentIdentifier?
-    @State private var disarmTask: Task<Void, Never>?
     @State private var errorText: String?
     @State private var sharing: SharedFile?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Side by side, or stacked at accessibility text sizes.
+    private var tilesLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 16) {
-                        summary(records.count, records.count == 1 ? "workout" : "workouts")
-                        summary(records.reduce(0) { $0 + $1.reps }, "total reps")
+            List {
+                Section {
+                    tilesLayout {
+                        SummaryTile(value: records.count, label: records.count == 1 ? "workout" : "workouts")
+                        SummaryTile(value: records.reduce(0) { $0 + $1.reps }, label: "total reps")
                     }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     if records.isEmpty {
-                        Text("No saved workouts yet. Finish some steps and tap Save workout.")
+                        Text("No workouts yet. Finish some steps and tap Save workout.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.mute)
+                            .listRowInsets(EdgeInsets(top: 12, leading: 4, bottom: 0, trailing: 4))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
-                    ForEach(records) { record in
-                        card(record)
+                }
+
+                ForEach(days, id: \.day) { group in
+                    Section {
+                        ForEach(group.records) { record in
+                            row(record)
+                        }
+                    } header: {
+                        FormHeader(dayTitle(group.day))
                     }
-                    if let errorText {
-                        Text(errorText).font(.footnote).foregroundStyle(Theme.red)
-                    }
+                }
+
+                if let errorText {
+                    Text(errorText)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.red)
+                        .listRowBackground(Color.clear)
+                }
+
+                Section {
                     HealthSetting()
-                        .padding(.top, 12)
+                } header: {
+                    FormHeader("Apple Health")
+                } footer: {
                     if Persistence.isTemporary {
-                        Text("Saved workouts couldn't be opened, so workouts saved now will be lost when the app closes.")
-                            .font(.footnote)
+                        Text("Your history couldn't be opened, so workouts saved now will be lost when the app closes.")
                             .foregroundStyle(Theme.red)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 40)
             }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
             .background(Theme.bg)
-            .navigationTitle("Saved workouts")
+            .navigationTitle("History")
+            .navigationBarTitleDisplayMode(.large)
             .sheet(item: $sharing) { file in
                 GarminImportSheet(fileURL: file.url)
             }
@@ -51,77 +78,54 @@ struct SavedWorkoutsView: View {
         }
     }
 
-    private func summary(_ n: Int, _ label: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text("\(n)").font(Theme.number(26)).foregroundStyle(Theme.ink)
-            Text(label).foregroundStyle(Theme.mute)
+    /// Workouts grouped by calendar day, newest first.
+    private var days: [(day: Date, records: [WorkoutRecord])] {
+        let calendar = Calendar.current
+        var groups: [(day: Date, records: [WorkoutRecord])] = []
+        for record in records {
+            let day = calendar.startOfDay(for: record.date)
+            if groups.last?.day == day {
+                groups[groups.count - 1].records.append(record)
+            } else {
+                groups.append((day, [record]))
+            }
         }
-        .accessibilityElement(children: .combine)
+        return groups
     }
 
-    private func card(_ w: WorkoutRecord) -> some View {
-        let isArmed = armed == w.persistentModelID
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(w.name)
-                .font(Theme.heading(22))
-                .foregroundStyle(Theme.ink)
-            let named = w.exercises.filter { $0.exercise != .none }
-            if !named.isEmpty {
-                Text(named.map(\.exercise.label).joined(separator: " + "))
-                    .font(.headline)
-                    .foregroundStyle(Theme.red)
-            }
-            Text(w.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().year().hour().minute())
-                .font(.subheadline)
-                .foregroundStyle(Theme.mute)
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                stat("\(w.reps)", w.reps == 1 ? "rep" : "reps")
-                stat("\(w.stepsDone)/\(w.stepsTotal)", "steps")
-                stat(Format.duration(w.durationSec), "")
-            }
-            .padding(.vertical, 6)
-            if w.exercises.count > 1 {
-                Text(w.repsByExercise.map { $0.exercise.count($0.reps) }.joined(separator: " · "))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mute)
-            }
-            if !w.note.isEmpty {
-                Text(w.note)
-                    .foregroundStyle(Theme.ink)
-                    .padding(.top, 4)
-            }
-            HStack(spacing: 10) {
-                Button("Edit") {
-                    armed = nil
-                    editing = w
-                }
-                .buttonStyle(CardButtonStyle())
-                Button {
-                    shareToGarmin(w)
-                } label: {
-                    Label("Garmin", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(CardButtonStyle())
-                .accessibilityLabel("Export to Garmin")
-                Button(isArmed ? "Tap again to delete" : "Delete") {
-                    delete(w)
-                }
-                .buttonStyle(DeleteButtonStyle(armed: isArmed))
-            }
-            .padding(.top, 8)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
+    /// "Tuesday, December 1", with the year when it isn't this year.
+    private func dayTitle(_ day: Date) -> String {
+        let thisYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
+        let style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
+        return day.formatted(thisYear ? style : style.year())
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(value).font(Theme.number(22)).foregroundStyle(Theme.ink)
-            if !label.isEmpty { Text(label).foregroundStyle(Theme.mute) }
+    private func row(_ w: WorkoutRecord) -> some View {
+        Button {
+            editing = w
+        } label: {
+            WorkoutRow(record: w)
         }
-        .accessibilityElement(children: .combine)
+        .tint(Theme.ink)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                delete(w)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            Button {
+                shareToGarmin(w)
+            } label: {
+                Label("Garmin", systemImage: "square.and.arrow.up")
+            }
+            .tint(Theme.blue)
+        }
+        .contextMenu {
+            Button("Edit", systemImage: "pencil") { editing = w }
+            Button("Export to Garmin", systemImage: "square.and.arrow.up") { shareToGarmin(w) }
+            Button("Delete", systemImage: "trash", role: .destructive) { delete(w) }
+        }
+        .accessibilityHint("Opens the workout to edit")
     }
 
     /// Saves the workout as a Garmin .FIT file and shows how to import it.
@@ -134,20 +138,7 @@ struct SavedWorkoutsView: View {
         }
     }
 
-    /// First tap arms the button for 3 seconds; a second tap deletes. No pop-up.
     private func delete(_ w: WorkoutRecord) {
-        let id = w.persistentModelID
-        guard armed == id else {
-            armed = id
-            disarmTask?.cancel()
-            disarmTask = Task {
-                try? await Task.sleep(for: .seconds(3))
-                if !Task.isCancelled { armed = nil }
-            }
-            return
-        }
-        armed = nil
-        disarmTask?.cancel()
         context.delete(w)
         do {
             try context.save()
@@ -159,17 +150,125 @@ struct SavedWorkoutsView: View {
     }
 }
 
-struct DeleteButtonStyle: ButtonStyle {
-    let armed: Bool
+/// A big number with a label under it, on a rounded card.
+struct SummaryTile: View {
+    let value: Int
+    let label: String
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(armed ? .white : Theme.ink)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(armed ? Theme.red : Theme.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(armed ? Theme.red : Theme.line))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(value)")
+                .font(Theme.number(44))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(Theme.mute)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One saved workout in the History list.
+struct WorkoutRow: View {
+    let record: WorkoutRecord
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            // Too big for one line: details first, then the rep count under them.
+            VStack(alignment: .leading, spacing: 6) {
+                details
+                reps
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(spacing: 12) {
+                PyramidGlyph()
+                details
+                Spacer(minLength: 8)
+                reps
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var details: some View {
+        let w = record
+        return VStack(alignment: .leading, spacing: 2) {
+                Text(w.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                Text("\(w.date.formatted(date: .omitted, time: .shortened)) · \(w.stepsDone)/\(w.stepsTotal) steps · \(Format.duration(w.durationSec))")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.mute)
+                let named = w.exercises.filter { $0.exercise != .none }
+                if !named.isEmpty {
+                    Text(w.exercises.count > 1
+                         ? w.repsByExercise.map { $0.exercise.count($0.reps) }.joined(separator: " · ")
+                         : named.map(\.exercise.label).joined(separator: " + "))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.red)
+                }
+                if !w.note.isEmpty {
+                    Text(w.note)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(2)
+                }
+            }
+    }
+
+    private var reps: some View {
+        let compact = typeSize.isAccessibilitySize
+        let layout = compact
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+            : AnyLayout(VStackLayout(alignment: .trailing, spacing: 0))
+        return layout {
+            Text("\(record.reps)")
+                .font(.title.bold().monospacedDigit())
+                .foregroundStyle(Theme.ink)
+            Text(record.reps == 1 ? "rep" : "reps")
+                .font(.caption)
+                .foregroundStyle(Theme.mute)
+        }
+    }
+}
+
+/// A tiny red 1-2-1 pyramid of plates on a light red rounded square.
+struct PyramidGlyph: View {
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            column(1)
+            column(2)
+            column(1)
+        }
+        .frame(width: 40, height: 40)
+        .background(Theme.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityHidden(true)
+    }
+
+    private func column(_ level: Int) -> some View {
+        VStack(spacing: 2) {
+            ForEach(0..<level, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 1.5).fill(Theme.red).frame(width: 8, height: 5)
+            }
+        }
     }
 }
 
@@ -253,7 +352,7 @@ struct HealthSetting: View {
     @State private var confirmOff = false
 
     var body: some View {
-        Toggle("Save workouts to Apple Health", isOn: Binding(
+        Toggle("Save workouts to Health", isOn: Binding(
             get: { controller.preferences.saveToHealth },
             set: { on in
                 if on { set(true) } else { confirmOff = true }  // turning off asks first
@@ -267,9 +366,6 @@ struct HealthSetting: View {
         } message: {
             Text("New workouts won't appear in the Health app. The timer still runs while your phone is locked.")
         }
-        .padding(14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
     }
 
     private func set(_ on: Bool) {

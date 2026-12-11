@@ -2,55 +2,75 @@ import SwiftUI
 
 enum SetupField: Hashable { case rest, steps, reps(Int) }
 
-struct SetupSection: View {
+/// The plan editor, shown as a sheet from the timer. Changes apply right away;
+/// one that would wipe logged steps asks first.
+struct PlanSheet: View {
     @Environment(WorkoutController.self) private var controller
+    @Environment(\.dismiss) private var dismiss
     @FocusState private var focus: SetupField?
     /// A setup change waiting for the user to confirm resetting the workout in progress.
     @State private var pending: PyramidSettings?
 
     var body: some View {
         let s = controller.settings
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                NumberField(title: "Rest per step (seconds)", value: s.restPerStep, range: PyramidSettings.restRange,
-                            field: .rest, focus: $focus) { v in change { $0.restPerStep = v } }
-                NumberField(title: "Step peak", value: s.steps, range: PyramidSettings.stepsRange,
-                            field: .steps, focus: $focus) { v in change { $0.steps = v } }
-            }
-            ExerciseList(settings: s, focus: $focus, change: change)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Progression").font(.subheadline).foregroundStyle(Theme.mute)
-                Menu {
+        NavigationStack {
+            Form {
+                Section {
+                    PlanPreview(settings: s)
+                }
+                Section {
                     Picker("Progression", selection: Binding(
                         get: { controller.settings.progression },
                         set: { p in change { $0.progression = p } }
                     )) {
                         ForEach(Progression.allCases) { Text($0.label).tag($0) }
                     }
-                } label: {
-                    MenuBox(text: s.progression.label)
+                    .pickerStyle(.menu)
+                    .tint(Theme.mute)
+                    NumberField(title: "Peak step", value: s.steps, range: PyramidSettings.stepsRange,
+                                field: .steps, focus: $focus) { v in change { $0.steps = v } }
+                    NumberField(title: "Rest per step", unit: "s", value: s.restPerStep, range: PyramidSettings.restRange,
+                                field: .rest, focus: $focus) { v in change { $0.restPerStep = v } }
+                } header: {
+                    FormHeader("Pyramid")
                 }
-                .accessibilityLabel("Progression, \(s.progression.label)")
+                ExerciseList(settings: s, focus: $focus, change: change)
+            }
+            .navigationTitle("Plan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // Changes apply as you make them, so both buttons just close the sheet.
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") {
+                        focus = nil
+                        dismiss()
+                    }
+                    .tint(Theme.ink)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") {
+                        focus = nil
+                        dismiss()
+                    }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focus = nil }
+                }
+            }
+            .alert("Reset your current pyramid?",
+                   isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+                   presenting: pending) { new in
+                Button("Reset", role: .destructive) {
+                    controller.update(settings: new)
+                    pending = nil
+                }
+                Button("Cancel", role: .cancel) { pending = nil }
+            } message: { _ in
+                Text("Changing the plan starts a new pyramid. The steps you've logged will be lost unless you save the workout first.")
             }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { focus = nil }
-            }
-        }
-        .alert("Reset your current pyramid?",
-               isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-               presenting: pending) { new in
-            Button("Reset", role: .destructive) {
-                controller.update(settings: new)
-                pending = nil
-            }
-            Button("Cancel", role: .cancel) { pending = nil }
-        } message: { _ in
-            Text("Changing the setup starts a new pyramid. The steps you've logged will be lost unless you save the workout first.")
-        }
+        .tint(Theme.red)
     }
 
     /// Applies a setup change right away, or asks first if it would wipe logged steps.
@@ -67,44 +87,119 @@ struct SetupSection: View {
     }
 }
 
-/// Steps, reps, rest and a rough total time for the current setup, scoreboard style.
-struct PlanTotals: View {
+/// A small uppercase section header, like Settings.
+struct FormHeader: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .textCase(.uppercase)
+            .foregroundStyle(Theme.mute)
+    }
+}
+
+/// A small picture of the pyramid with its totals, at the top of the plan sheet.
+struct PlanPreview: View {
     let settings: PyramidSettings
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let t = PyramidPlan.totals(for: settings)
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            stat("\(t.steps)", t.steps == 1 ? "step" : "steps")
-            stat("\(t.reps)", t.reps == 1 ? "rep" : "reps")
-            stat(Format.minutesSeconds(t.restSeconds), "rest")
-            stat("≈\(PyramidPlan.estimatedMinutes(for: settings))", "min total")
+        let levels = PyramidPlan.steps(for: settings).map(\.level)
+        let peak = max(1, levels.max() ?? 1)
+        let plate = min(9, (48 - CGFloat(peak - 1) * 2) / CGFloat(peak))
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 16))
+        layout {
+            HStack(alignment: .bottom, spacing: levels.count > 15 ? 1 : 4) {
+                ForEach(levels.indices, id: \.self) { i in
+                    VStack(spacing: 2) {
+                        ForEach(0..<levels[i], id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: min(3, plate / 3)).fill(Theme.red).frame(height: plate)
+                        }
+                    }
+                    .frame(maxWidth: 24)
+                }
+            }
+            .frame(width: 96, height: 48, alignment: .bottomLeading)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(t.steps) \(t.steps == 1 ? "step" : "steps") · \(Format.reps(t.reps))")
+                    .font(.headline)
+                Text("\(Format.minutesSeconds(t.restSeconds)) of rest · about \(PyramidPlan.estimatedMinutes(for: settings)) min")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.mute)
+            }
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
-    }
-
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(value)
-                .font(Theme.number(30))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.subheadline)
-                .foregroundStyle(Theme.mute)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// A number box with − / + buttons. Typed values are applied when you leave the box.
+/// Steps, reps, rest and a rough total time for the current setup, scoreboard style.
+struct PlanTotals: View {
+    let settings: PyramidSettings
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let t = PyramidPlan.totals(for: settings)
+        let stats = [
+            ("\(t.steps)", t.steps == 1 ? "step" : "steps"),
+            ("\(t.reps)", t.reps == 1 ? "rep" : "reps"),
+            (Format.minutesSeconds(t.restSeconds), "rest"),
+            ("~\(PyramidPlan.estimatedMinutes(for: settings))", "min total"),
+        ]
+        Group {
+            if typeSize.isAccessibilitySize {
+                // Too big for four across: one stat per line.
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(stats, id: \.1) { value, label in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(value).font(.title2.bold().monospacedDigit()).foregroundStyle(Theme.ink)
+                            Text(label).font(.footnote).foregroundStyle(Theme.mute)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(stats, id: \.1) { value, label in stat(value, label) }
+                }
+            }
+        }
+        .padding(.vertical, 14)
+        .padding(.horizontal, 8)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.title2.bold().monospacedDigit())
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.footnote)
+                .foregroundStyle(Theme.mute)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A list row: title, a value you can type into, and − / + buttons.
+/// Typed values are applied when you leave the box.
 struct NumberField: View {
     let title: String
+    var unit: String? = nil
     let value: Int
     let range: ClosedRange<Int>
     let field: SetupField
@@ -113,33 +208,45 @@ struct NumberField: View {
     let onChange: (Int) -> Void
 
     @State private var text = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Room for three digits at any text size.
+    @ScaledMetric(relativeTo: .body) private var fieldWidth: CGFloat = 44
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        // At accessibility text sizes the title goes above the value and stepper.
+        let stacked = showsTitle && typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
             if showsTitle {
-                Text(title).font(.subheadline).foregroundStyle(Theme.mute)
+                Text(title)
+                if !stacked { Spacer(minLength: 8) }
             }
-            HStack(spacing: 6) {
-                TextField(title, text: $text)
-                    .keyboardType(.numberPad)
-                    .focused(focus, equals: field)
-                    .font(.system(size: 17, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 46)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
-                    .onSubmit(commit)
-                Stepper(title, onIncrement: { apply(value + 1) }, onDecrement: { apply(value - 1) })
-                    .labelsHidden()
+            HStack(spacing: 10) {
+                valueAndStepper
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { text = "\(value)" }
         .onChange(of: value) { _, v in text = "\(v)" }
         .onChange(of: focus.wrappedValue) { old, new in
             if old == field && new != field { commit() }
         }
+    }
+
+    @ViewBuilder private var valueAndStepper: some View {
+            HStack(spacing: 3) {
+                TextField(title, text: $text)
+                    .keyboardType(.numberPad)
+                    .focused(focus, equals: field)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: fieldWidth)
+                    .onSubmit(commit)
+                if let unit { Text(unit).fixedSize() }
+            }
+            .foregroundStyle(Theme.mute)
+            .layoutPriority(1)
+            Stepper(title, onIncrement: { apply(value + 1) }, onDecrement: { apply(value - 1) })
+                .labelsHidden()
     }
 
     private func commit() {
@@ -165,41 +272,26 @@ struct ExerciseList: View {
     let settings: PyramidSettings
     var focus: FocusState<SetupField?>.Binding
     let change: ((inout PyramidSettings) -> Void) -> Void
-
-    private let repsWidth: CGFloat = 150
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let list = settings.exercises
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Text(list.count > 1 ? "Exercises" : "Exercise").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Reps per step").frame(width: repsWidth, alignment: .leading)
-                if list.count > 1 { Color.clear.frame(width: 24, height: 1) }
-            }
-            .font(.subheadline)
-            .foregroundStyle(Theme.mute)
-            .padding(.bottom, -4)
-
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        Section {
             ForEach(Array(list.enumerated()), id: \.offset) { i, entry in
-                HStack(spacing: 10) {
+                layout {
                     exerciseMenu(i, entry.exercise)
+                    if !stacked { Spacer(minLength: 8) }
                     NumberField(title: "Reps per step", value: entry.repsPerStep, range: PyramidSettings.repsRange,
                                 field: .reps(i), focus: focus, showsTitle: false) { v in
                         change { $0.exercises[i].repsPerStep = v }
                     }
-                    .frame(width: repsWidth)
-                    if list.count > 1 {
-                        Button {
-                            change { $0.exercises.remove(at: i) }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(Theme.mute)
-                        }
-                        .frame(width: 24)
-                        .accessibilityLabel("Remove \(entry.exercise == .none ? "exercise \(i + 1)" : entry.exercise.label)")
-                    }
                 }
+                .deleteDisabled(list.count < 2)
+            }
+            .onDelete { offsets in
+                change { s in offsets.sorted(by: >).forEach { s.exercises.remove(at: $0) } }
             }
 
             if list.count < PyramidSettings.maxExercises {
@@ -207,11 +299,12 @@ struct ExerciseList: View {
                     change { $0.exercises.append(ExerciseEntry()) }
                 } label: {
                     Label("Add exercise", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.red)
                 }
-                .padding(.top, 2)
             }
+        } header: {
+            FormHeader(list.count > 1 ? "Exercises · reps per step" : "Exercise · reps per step")
+        } footer: {
+            Text("Each step multiplies these by its level, so step 2 is \(settings.describe(level: 2) ?? "twice the reps of step 1").")
         }
     }
 
@@ -224,33 +317,15 @@ struct ExerciseList: View {
                 ForEach(Exercise.allCases) { Text($0.label).tag($0) }
             }
         } label: {
-            MenuBox(text: current.label, dimmed: current == .none)
+            HStack(spacing: 4) {
+                Text(current.label)
+                    .foregroundStyle(current == .none ? Theme.mute : Theme.ink)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.mute)
+            }
         }
-        .frame(maxWidth: .infinity)
         .accessibilityLabel("Exercise \(i + 1), \(current.label)")
-    }
-}
-
-/// The boxed look of a dropdown: the current choice and an up-down chevron.
-struct MenuBox: View {
-    let text: String
-    var dimmed = false
-
-    var body: some View {
-        HStack {
-            Text(text)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(dimmed ? Theme.mute : Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.mute)
-        }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, minHeight: 46)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
     }
 }

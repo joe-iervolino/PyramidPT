@@ -24,7 +24,7 @@ struct RootView: View {
             Tab("Timer", systemImage: "timer") {
                 TimerView()
             }
-            Tab("Saved workouts", systemImage: "list.bullet.rectangle") {
+            Tab("History", systemImage: "list.bullet") {
                 SavedWorkoutsView()
             }
         }

@@ -1,21 +1,22 @@
 import SwiftUI
 import UIKit
 
-/// Scoreboard / iron plates palette from the web prototype.
+/// iOS system colours, so the app sits with Settings and Fitness, plus two accents:
+/// red while you lift, blue while you rest.
 enum Theme {
-    static let bg = Color(light: 0xF4F2EE, dark: 0x16181B)
-    static let card = Color(light: 0xFFFFFF, dark: 0x202328)
-    static let ink = Color(light: 0x17191C, dark: 0xF1EFE9)
-    static let mute = Color(light: 0x62666D, dark: 0x9AA0A8)
-    static let line = Color(light: 0xDCD8D0, dark: 0x33373D)
-    static let red = Color(hex: 0xD7263D)
-    static let blue = Color(light: 0x2B4C7E, dark: 0x6F9AD6)
-    static let empty = Color(light: 0xE4E0D8, dark: 0x2C3036)
+    static let bg = Color(uiColor: .systemGroupedBackground)
+    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    static let ink = Color(uiColor: .label)
+    static let mute = Color(uiColor: .secondaryLabel)
+    static let line = Color(uiColor: .separator)
+    static let red = Color(light: 0xD92D3F, dark: 0xFF4B57)
+    static let blue = Color(light: 0x1F6FEB, dark: 0x5E9BFF)
+    static let empty = Color(uiColor: .tertiarySystemFill)
 
     /// Fixed colours for the lock screen, which is always drawn dark.
     static let graphite = Color(hex: 0x16181B)
     static let chalk = Color(hex: 0xF1EFE9)
-    static let lightBlue = Color(hex: 0x6F9AD6)
+    static let lightBlue = Color(hex: 0x5E9BFF)
     static let darkMute = Color(hex: 0x9AA0A8)
 
     /// Big condensed scoreboard numbers.
@@ -23,6 +24,7 @@ enum Theme {
         .system(size: size, weight: .heavy).width(.condensed).monospacedDigit()
     }
 
+    /// Condensed headings, used only on the lock screen now.
     static func heading(_ size: CGFloat) -> Font {
         .system(size: size, weight: .heavy).width(.condensed)
     }
