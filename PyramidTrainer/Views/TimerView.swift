@@ -29,8 +29,12 @@ struct TimerView: View {
                                 .multilineTextAlignment(.center)
                                 .padding(.top, 10)
                         }
-                        PlanTotals(settings: controller.settings)
-                            .padding(.top, 14)
+                        // Plan estimates only matter before and during the pyramid;
+                        // once it's complete the hero and session log are the summary.
+                        if state.phase != .done {
+                            PlanTotals(settings: controller.settings)
+                                .padding(.top, 14)
+                        }
                         if state.hasStarted {
                             SessionLog()
                                 .padding(.top, 28)
