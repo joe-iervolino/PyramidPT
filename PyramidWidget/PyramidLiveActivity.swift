@@ -15,10 +15,13 @@ struct PyramidLiveActivity: Widget {
             let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(headline(state, total: context.attributes.totalSteps, isStale: context.isStale))
-                        .font(.system(size: 15, weight: .semibold).width(.condensed))
-                        .foregroundStyle(Theme.darkMute)
-                        .padding(.leading, 4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(headline(state, total: context.attributes.totalSteps, isStale: context.isStale))
+                            .font(.system(size: 15, weight: .semibold).width(.condensed))
+                            .foregroundStyle(Theme.darkMute)
+                        DetailLine(state: state)
+                    }
+                    .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     BigValue(state: state, size: 34)
@@ -44,7 +47,9 @@ struct PyramidLiveActivity: Widget {
 private func headline(_ s: PyramidState, total: Int, isStale: Bool) -> String {
     switch s.phase {
     case .work: "STEP \(s.stepNumber) OF \(total)"
-    case .rest: isStale ? "REST OVER · NEXT \(Format.reps(s.reps).uppercased())" : "REST · NEXT \(Format.reps(s.reps).uppercased())"
+    case .rest:
+        // With named exercises the next step's split is shown on its own line.
+        (isStale ? "REST OVER · NEXT" : "REST · NEXT") + (s.detail == nil ? " \(Format.reps(s.reps).uppercased())" : " STEP")
     case .done: "PYRAMID COMPLETE"
     }
 }
@@ -62,6 +67,7 @@ struct LockScreenView: View {
                         .font(.system(size: 15, weight: .semibold).width(.condensed))
                         .foregroundStyle(Theme.darkMute)
                     BigValue(state: state, size: 46)
+                    DetailLine(state: state)
                 }
                 Spacer(minLength: 0)
                 ActionButton(state: state)
@@ -114,9 +120,12 @@ struct CompactValue: View {
     var body: some View {
         switch state.phase {
         case .work:
-            Text("\(state.reps)")
+            Text(state.compactReps)
                 .font(Theme.heading(17))
                 .foregroundStyle(Theme.red)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: 52)
         case .rest:
             if let start = state.restStart, let end = state.restEnd, start < end {
                 Text(timerInterval: start...end, countsDown: true)
@@ -158,6 +167,21 @@ struct ActionButton: View {
             .tint(Theme.lightBlue)
         case .done:
             EmptyView()
+        }
+    }
+}
+
+/// The exercise split for the step to do or the next one, e.g. "2 pull-ups + 2 burpees".
+struct DetailLine: View {
+    let state: PyramidState
+
+    var body: some View {
+        if state.phase != .done, let detail = state.detail {
+            Text(detail)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.chalk)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
         }
     }
 }

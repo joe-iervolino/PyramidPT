@@ -264,4 +264,26 @@ struct FormatTests {
         let back = try JSONDecoder().decode(PyramidSettings.self, from: JSONEncoder().encode(s))
         #expect(back == s)
     }
+
+    @Test func lockScreenShowsTheExerciseSplit() {
+        let settings = PyramidSettings(restPerStep: 10, steps: 3, exercises: [
+            ExerciseEntry(exercise: .pullUps, repsPerStep: 1),
+            ExerciseEntry(exercise: .burpees, repsPerStep: 1),
+        ], progression: .both)
+        var s = WorkoutState(settings: settings)
+        let t = Date(timeIntervalSince1970: 1_796_139_000)
+        #expect(PyramidActivityAttributes.ContentState(s).detail == "1 pull-up + 1 burpee")
+        s.completeStep(at: t)
+        let resting = PyramidActivityAttributes.ContentState(s)
+        #expect(resting.phase == .rest && resting.detail == "2 pull-ups + 2 burpees")   // the next step
+        #expect(PyramidActivityAttributes.ContentState(WorkoutState(settings: PyramidSettings())).detail == nil)
+        #expect(resting.compactReps == "2+2")
+        #expect(PyramidActivityAttributes.ContentState(WorkoutState(settings: PyramidSettings())).compactReps == "1")
+    }
+
+    @Test func lockScreenStateWithoutDetailStillDecodes() throws {
+        let old = Data(#"{"phase":"work","stepNumber":2,"reps":4,"totalReps":2}"#.utf8)
+        let state = try JSONDecoder().decode(PyramidActivityAttributes.ContentState.self, from: old)
+        #expect(state.reps == 4 && state.detail == nil)
+    }
 }
