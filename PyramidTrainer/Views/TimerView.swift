@@ -269,7 +269,7 @@ struct MainButton: View {
         } label: {
             Text(title)
                 .font(.title3.weight(.bold))
-                .foregroundStyle(state.isResting ? Theme.blue : .white)
+                .foregroundStyle(foreground)
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .background(background, in: Capsule())
                 .contentShape(Capsule())
@@ -281,7 +281,16 @@ struct MainButton: View {
         switch state.phase {
         case .work: Theme.red
         case .rest: Theme.blue.opacity(0.15)
-        case .done: Theme.red
+        case .done: Theme.ink   // red is reps, blue is rest, ink is complete
+        }
+    }
+
+    private var foreground: Color {
+        switch state.phase {
+        case .work: .white
+        case .rest: Theme.blue
+        // Ink flips to white in dark mode, so the text flips the other way.
+        case .done: Color(uiColor: .systemBackground)
         }
     }
 
