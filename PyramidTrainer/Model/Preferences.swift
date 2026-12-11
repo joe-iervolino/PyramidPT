@@ -20,6 +20,7 @@ enum Store {
         case settings = "pyramid.settings"
         case preferences = "pyramid.preferences"
         case workout = "pyramid.workoutInProgress"
+        case savedWorkoutStart = "pyramid.savedWorkoutStart"
     }
 
     static func load<T: Decodable>(_ type: T.Type, _ key: Key) -> T? {

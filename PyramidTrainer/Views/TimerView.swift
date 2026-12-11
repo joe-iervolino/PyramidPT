@@ -79,9 +79,10 @@ struct TimerView: View {
                         Button("Save workout", systemImage: "square.and.arrow.down") {
                             controller.saveWorkout(in: context)
                         }
-                        .disabled(!state.hasStarted)
+                        .disabled(!state.hasStarted || controller.isSaved)
                         Button("Reset pyramid", systemImage: "arrow.counterclockwise", role: .destructive) {
-                            confirmReset = true
+                            // Nothing to lose once it's saved, so no need to ask.
+                            if controller.isSaved { controller.reset() } else { confirmReset = true }
                         }
                         .disabled(!state.hasStarted)
                     } label: {
@@ -268,7 +269,8 @@ struct MainButton: View {
             switch state.phase {
             case .work: controller.completeStep()
             case .rest: controller.skipRest()
-            case .done: controller.saveWorkout(in: context)
+            case .done:
+                if controller.isSaved { controller.reset() } else { controller.saveWorkout(in: context) }
             }
         } label: {
             Text(title)
@@ -285,7 +287,8 @@ struct MainButton: View {
         switch state.phase {
         case .work: Theme.red
         case .rest: Theme.blue.opacity(0.15)
-        case .done: Theme.ink   // red is reps, blue is rest, ink is complete
+        // Red is reps, blue is rest, ink is complete; once saved it steps back to grey.
+        case .done: controller.isSaved ? Theme.empty : Theme.ink
         }
     }
 
@@ -294,7 +297,7 @@ struct MainButton: View {
         case .work: .white
         case .rest: Theme.blue
         // Ink flips to white in dark mode, so the text flips the other way.
-        case .done: Color(uiColor: .systemBackground)
+        case .done: controller.isSaved ? Theme.ink : Color(uiColor: .systemBackground)
         }
     }
 
@@ -302,7 +305,7 @@ struct MainButton: View {
         switch state.phase {
         case .work: "Complete step"
         case .rest: "Skip rest"
-        case .done: "Save workout"
+        case .done: controller.isSaved ? "Reset pyramid" : "Save workout"
         }
     }
 }

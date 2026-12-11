@@ -12,6 +12,9 @@ final class WorkoutController {
     private(set) var state: WorkoutState
     private(set) var preferences: Preferences
     private(set) var toast: String?
+    /// Start time of the finished pyramid that was last saved, so a saved pyramid
+    /// stays on screen (with Reset in place of Save) even after a relaunch.
+    private var savedWorkoutStart: Date?
 
     @ObservationIgnored let health = HealthWorkout()
     @ObservationIgnored private let audio = CountdownAudio()
@@ -24,6 +27,7 @@ final class WorkoutController {
     private init() {
         let settings = Store.load(PyramidSettings.self, .settings)?.clamped() ?? PyramidSettings()
         preferences = Store.load(Preferences.self, .preferences) ?? Preferences()
+        savedWorkoutStart = Store.load(Date.self, .savedWorkoutStart)
         // Pick up a workout that was in progress when the app was closed.
         if let saved = Store.load(WorkoutState.self, .workout), saved.settings == settings {
             state = saved
@@ -37,6 +41,11 @@ final class WorkoutController {
     }
 
     var settings: PyramidSettings { state.settings }
+
+    /// The pyramid is complete and already in History.
+    var isSaved: Bool {
+        state.isDone && savedWorkoutStart != nil && savedWorkoutStart == state.startedAt
+    }
 
     // MARK: - Actions
 
@@ -90,10 +99,11 @@ final class WorkoutController {
         syncAudio()
     }
 
-    /// Saves the workout to History (and Apple Health), then resets the pyramid.
+    /// Saves the workout to History (and Apple Health). A finished pyramid stays on
+    /// screen so the summary can still be seen; one saved part-way through is reset.
     @discardableResult
     func saveWorkout(in context: ModelContext) -> Bool {
-        guard state.hasStarted else { return false }
+        guard state.hasStarted, !isSaved else { return false }
         let now = Date()
         catchUp(now)
         let record = WorkoutRecord(state: state, savedAt: now)
@@ -108,9 +118,16 @@ final class WorkoutController {
         audio.disarm()
         health.finish(startDate: state.startedAt ?? now, endDate: state.finishedAt ?? now,
                       save: preferences.saveToHealth)
-        state = WorkoutState(settings: state.settings)
-        stateChanged()
-        showToast("Saved. Find it in History.")
+        if state.isDone {
+            savedWorkoutStart = state.startedAt
+            Store.save(savedWorkoutStart, .savedWorkoutStart)
+            Haptics.tap()
+            showToast("Saved to History")
+        } else {
+            state = WorkoutState(settings: state.settings)
+            stateChanged()
+            showToast("Saved. Find it in History.")
+        }
         return true
     }
 
