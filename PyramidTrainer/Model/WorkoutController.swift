@@ -90,7 +90,7 @@ final class WorkoutController {
         syncAudio()
     }
 
-    /// Saves the workout to Saved workouts (and Apple Health), then resets the pyramid.
+    /// Saves the workout to History (and Apple Health), then resets the pyramid.
     @discardableResult
     func saveWorkout(in context: ModelContext) -> Bool {
         guard state.hasStarted else { return false }
@@ -110,7 +110,7 @@ final class WorkoutController {
                       save: preferences.saveToHealth)
         state = WorkoutState(settings: state.settings)
         stateChanged()
-        showToast("Saved. Edit it in Saved workouts.")
+        showToast("Saved. Find it in History.")
         return true
     }
 
